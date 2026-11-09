@@ -71,6 +71,7 @@ class DeckTheme : public ExtraThemeBase {
                        const char* btn4) const override;
   int getMenuRowHeight(const GfxRenderer& renderer) const override;
   bool showsFileIcons() const override { return true; }  // no "[folder]" brackets
+  int homeIdleVariants() const override;
   // Toast: black parallelogram, bottom centre above the key bar.
   Rect drawPopup(const GfxRenderer& renderer, const char* message) const override;
   void fillPopupProgress(const GfxRenderer& renderer, const Rect& layout, int progress) const override;

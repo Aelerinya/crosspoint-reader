@@ -1,9 +1,13 @@
 #!/bin/bash
 # Regenerates src/images/DeckOperator.h from the Operator art here (design/sim/assets/operator).
+# kOpHomeLook/Turn/Legs: Home's idle frames, home.png with one area redrawn (look up, page turn, ankles crossed).
 # Scenes are full-frame overlays drawn at a fixed spot; sizes follow design/SPEC.md (v2).
 cd "$(dirname "$0")"
 python3 ../../../scripts/convert_sprites.py ../DeckOperator.h \
   kOpHome=poses/home.png:x270 \
+  kOpHomeLook=poses/home_look.png:x270 \
+  kOpHomeTurn=poses/home_turn.png:x270 \
+  kOpHomeLegs=poses/home_legs.png:x270 \
   kOpLibrary=scenes/library.png:480x800 \
   kOpMenu=scenes/menu.png:480x800 \
   kOpGoto=scenes/goto.png:480x800 \

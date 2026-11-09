@@ -24,6 +24,9 @@ class HomeActivity final : public Activity {
   // installed, otherwise OPDS. The index converters gate on its presence.
   bool hasLibrarySlot() const { return hasPlugins || hasOpdsServers; }
   bool hasContinueReading = false;
+  unsigned long idleAnimStart = 0;  // updateIdleFrame(): start of the 16 s idle animation
+  int idleVariant = 0;              // idle pose for this run, 0 = not picked yet
+
   bool coverRendered = false;      // Track if cover has been rendered once
   bool coverBufferStored = false;  // Track if cover buffer is stored
   uint8_t* coverBuffer = nullptr;  // HomeActivity's own buffer for cover image
@@ -86,6 +89,7 @@ class HomeActivity final : public Activity {
   void ditherCoversInFrame(const std::vector<std::unique_ptr<uint8_t[]>>& bwRegions);
   void loadRecentBooks(int maxBooks);
   void loadRecentCovers(int coverHeight);
+  void updateIdleFrame();
   void fillCoverGridFromLibrary();
   void resolveGridCoverPaths();
   void loadGridCover(RecentBook& book, int height, bool& showingLoading, Rect& popupRect);

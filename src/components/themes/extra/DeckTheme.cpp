@@ -378,6 +378,9 @@ constexpr int kCardH = 314;  // 304 px cover + 5 px padding
 constexpr int kCardPad = 5;
 constexpr int kOpX = 480 - 6 - 135;  // Operator pose: right 6, top 252
 constexpr int kOpY = 252;
+// Rest pose, then the idle poses: looks up, turns a page, crosses her ankles.
+constexpr const Sprite* kHomePoses[] = {&kOpHome, &kOpHomeLook, &kOpHomeTurn, &kOpHomeLegs};
+constexpr int kHomePoseCount = sizeof(kHomePoses) / sizeof(kHomePoses[0]);
 
 Rect coverRect(const Rect& tile) {
   return Rect{tile.x + kSide + kCardPad, kCardY + kCardPad, tile.width - 2 * kSide - 2 * kCardPad,
@@ -595,8 +598,13 @@ void DeckTheme::drawButtonMenu(GfxRenderer& renderer, const Rect rect, const int
   }
 
   // Operator sitting on the card's bottom-right edge, over everything.
-  if (op) drawSprite(renderer, kOpHome, kOpX, kOpY);
+  if (op) {
+    const int frame = homeIdleFrame >= 0 && homeIdleFrame < kHomePoseCount ? homeIdleFrame : 0;
+    drawSprite(renderer, *kHomePoses[frame], kOpX, kOpY);
+  }
 }
+
+int DeckTheme::homeIdleVariants() const { return deck::companionOn() ? kHomePoseCount - 1 : 0; }
 
 void DeckTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                 const char* btn4) const {

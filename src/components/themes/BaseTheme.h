@@ -248,6 +248,10 @@ class BaseTheme {
   // then drawn black (the gray-plane base) and recorded here; otherwise 2-bit
   // covers are ordered-dithered in B/W.
   static std::vector<GrayCover>* grayCoverLog;
+  // Home companion art with alternate idle poses (Deck). The home screen sets
+  // homeIdleFrame before it renders: 0 = rest pose, 1..homeIdleVariants().
+  virtual int homeIdleVariants() const { return 0; }
+  static int homeIdleFrame;
   // Draws a pre-dithered cover thumb 1:1, centered and clipped to fill the
   // slot. Rescaling a dithered bitmap aliases badly, so overflow is cropped.
   static bool drawCoverThumbFill(const GfxRenderer& renderer, const Bitmap& bitmap, Rect slot, int xOffset = 0,

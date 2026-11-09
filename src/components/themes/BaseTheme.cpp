@@ -147,6 +147,7 @@ void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
 }
 
 std::vector<BaseTheme::GrayCover>* BaseTheme::grayCoverLog = nullptr;
+int BaseTheme::homeIdleFrame = 0;
 
 bool BaseTheme::drawCoverThumbFill(const GfxRenderer& renderer, const Bitmap& bitmap, Rect slot, const int xOffset,
                                    const std::string& path, const int yOffset) {

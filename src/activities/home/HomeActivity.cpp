@@ -5,6 +5,7 @@
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalDisplay.h>
+#include <HalGPIO.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
@@ -12,6 +13,7 @@
 #include <Memory.h>
 #include <Utf8.h>
 #include <Xtc.h>
+#include <esp_random.h>
 
 #include <algorithm>
 #include <cstring>
@@ -254,12 +256,17 @@ void HomeActivity::onEnter() {
   const auto base = static_cast<int>(recentBooks.size());
   selectorIndex = initialMenuItem == HomeMenuItem::NONE ? 0 : base + menuItemToIndex(initialMenuItem, hasLibrarySlot());
 
+  BaseTheme::homeIdleFrame = 0;
+  idleAnimStart = millis();
+  idleVariant = 0;
+
   // Trigger first update
   requestUpdate();
 }
 
 void HomeActivity::onExit() {
   Activity::onExit();
+  BaseTheme::homeIdleFrame = 0;
 
   coverGridUi.reset();
 
@@ -396,7 +403,29 @@ void HomeActivity::freeCoverBuffer() {
   coverBufferStored = false;
 }
 
+void HomeActivity::updateIdleFrame() {
+  const int variants = coverGridUi ? 0 : GUI.homeIdleVariants();
+  if (variants <= 0) return;
+  // Every 4 s for 16 s after entering or the last input, swap between the rest
+  // pose and one idle pose picked at random, then rest: e-ink keeps it without power.
+  constexpr unsigned long kFrameMs = 4000;
+  constexpr unsigned long kRunMs = 16000;
+  const unsigned long now = millis();
+  if (gpio.wasAnyPressed() || gpio.wasTouchActivity()) {
+    idleAnimStart = now;
+    idleVariant = 0;
+  }
+  if (idleVariant == 0) idleVariant = 1 + static_cast<int>(esp_random() % static_cast<uint32_t>(variants));
+  const unsigned long elapsed = std::min(now - idleAnimStart, kRunMs);
+  const int frame = (elapsed / kFrameMs) % 2 ? idleVariant : 0;
+  if (frame != BaseTheme::homeIdleFrame) {
+    BaseTheme::homeIdleFrame = frame;
+    requestUpdate();
+  }
+}
+
 void HomeActivity::loop() {
+  updateIdleFrame();
   const int menuCount = getMenuItemCount();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
