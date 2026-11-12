@@ -15,6 +15,11 @@ harness = r"""
 #include <components/lists/list.h>
 #include <cassert>
 namespace fui = freeink::ui;
+// The Deck theme's own list renderer is out of scope: these checks cover the
+// stock viewport path, so the theme is reported off.
+namespace deck {
+inline bool listsActive() { return false; }
+}  // namespace deck
 struct UiScreen {
   int16_t height = 80;
   void syncListViewport(fui::ListNav& nav, fui::ListProps& props, int count, int offset) {
@@ -27,6 +32,10 @@ struct UiListActivity {
   fui::ListNav& activeNav() { return nav; }
   int listCount() const { return count; }
   void syncListViewport(UiScreen&, fui::ListProps&, int = 0);
+  bool deckListPending = false;
+  int deckSelectionOffset = 0;
+  void drawDeckList(UiScreen&, fui::ListProps&, int) {}
+  void drawDeckListViewport(UiScreen&, int) {}
 };
 """ + method + r"""
 int main() {

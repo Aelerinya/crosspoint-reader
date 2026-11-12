@@ -232,6 +232,8 @@ struct EpubReaderActivity {
   int currentSpineIndex = 0, buildViewportWidth = 480, buildViewportHeight = 800;
   int clippingAtPoint(const Page&, int, int) const;
   void drawClippingHighlights(const Page&, int, int, int) const;
+  // Production adds the theme's reader top reserve; stock themes reserve none.
+  static int readerTopMargin() { return SETTINGS.screenMargin; }
 };
 """ + word_font + word_rect + saved_hit + saved_draw + r"""
 int loadLine(ClipSelectionActivity& activity, const std::vector<std::string>& logical,

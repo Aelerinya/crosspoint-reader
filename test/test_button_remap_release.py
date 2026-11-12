@@ -8,9 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 source = (ROOT / "src/activities/settings/ButtonRemapActivity.cpp").read_text()
 header = (ROOT / "src/activities/settings/ButtonRemapActivity.h").read_text()
 exit_action = "enum class ExitAction" + header.split("enum class ExitAction", 1)[1].split(";", 1)[0] + ";"
+# Cut at the next member definition, whichever it is (the Deck theme's
+# renderDeck() sits between loop() and render()).
 loop = "void ButtonRemapActivity::loop() {" + source.split(
     "void ButtonRemapActivity::loop() {", 1
-)[1].split("void ButtonRemapActivity::render(", 1)[0]
+)[1].split("\nvoid ButtonRemapActivity::", 1)[0]
 apply_mapping = "void ButtonRemapActivity::applyTempMapping() {" + source.split(
     "void ButtonRemapActivity::applyTempMapping() {", 1
 )[1].split("bool ButtonRemapActivity::validateUnassigned(", 1)[0]
