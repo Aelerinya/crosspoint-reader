@@ -5,6 +5,7 @@
 #include <FreeInkUIIcon.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
@@ -490,6 +491,10 @@ void LibraryListActivity::openSearch() {
     LOG_ERR("LIB", "OOM: search keyboard");
     return;
   }
+  // Deck tree input: live results under the field, once per typing pause.
+  keyboard->setSearchField([this](const std::string& q, DeckTreeInput::Row* rows, const int maxRows) {
+    return previewMatches(q, rows, maxRows);
+  });
   stopCoverWorker();  // paused under the keyboard
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     swallowHeldReleases();
@@ -713,6 +718,21 @@ void LibraryListActivity::restoreExpandedList() {
 // 4096-book format cap this is 4096 comparisons of at most 96 bytes. The result
 // array is allocated once with the exact upper bound and fails back to an
 // explicit message rather than letting vector growth abort the firmware.
+// One book against a folded query: the title fold first; on a miss the author
+// is read into `author` (authorRead says whether it was). The stored fold covers
+// the title only, so the author has to be read and folded here. That is the
+// search most worth having: the reader who knows the author usually also knows
+// where the book is, while "emily" finding Alice Hunter is the case the shelf
+// exists to answer.
+bool LibraryListActivity::recordMatches(const library::ClixRecord& record, const std::string& needle,
+                                        std::string& author, bool& authorRead) {
+  author.clear();
+  authorRead = false;
+  if (library::matchesQuery(std::string_view(record.fold, record.foldLen), needle)) return true;
+  authorRead = index.readAuthor(record, author);
+  return authorRead && library::matchesQuery(library::fold(author), needle);
+}
+
 void LibraryListActivity::applyFilter() {
   groupsCollapsed = false;
   openGroup = -1;
@@ -741,25 +761,43 @@ void LibraryListActivity::applyFilter() {
 
   uint16_t matchCount = 0;
   std::string author;
+  bool authorRead = false;
   for (int row = 0; row < total; row++) {
     const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(row));
     library::ClixRecord record{};
     if (ordinal == 0xFFFF || !index.readRecord(ordinal, record)) continue;
-    if (library::matchesQuery(std::string_view(record.fold, record.foldLen), needle)) {
-      matches[matchCount++] = static_cast<uint16_t>(row);
-      continue;
-    }
-    // The stored fold covers the title only, so the author has to be read and
-    // folded here. That is the search most worth having: the reader who knows
-    // the author usually also knows where the book is, while "emily" finding
-    // Alice Hunter is the case the shelf exists to answer.
-    author.clear();
-    if (index.readAuthor(record, author) && library::matchesQuery(library::fold(author), needle)) {
-      matches[matchCount++] = static_cast<uint16_t>(row);
-    }
+    if (recordMatches(record, needle, author, authorRead)) matches[matchCount++] = static_cast<uint16_t>(row);
   }
   filtered = std::move(matches);
   filteredCount = matchCount;
+}
+
+// Read-only counterpart of applyFilter() for the Deck keyboard's live results:
+// the same recordMatches(), no allocation, no change to the shelf. Stops (returns -1) as
+// soon as a button contact closes, so the walk never swallows a tap.
+int LibraryListActivity::previewMatches(const std::string& q, DeckTreeInput::Row* rows, const int maxRows) {
+  const std::string needle = library::fold(q);
+  const int total = static_cast<int>(index.bookCount());
+  int count = 0;
+  std::string author;
+  for (int row = 0; row < total; row++) {
+    // A pin read plus two ADC samples: every 16 records is often enough.
+    if ((row & 15) == 0 && gpio.rawInputActive()) return -1;
+    const uint16_t ordinal = index.ordinalForRow(sortOrder, static_cast<uint16_t>(row));
+    library::ClixRecord record{};
+    if (ordinal == 0xFFFF || !index.readRecord(ordinal, record)) continue;
+    bool authorRead = false;
+    if (!recordMatches(record, needle, author, authorRead)) continue;
+    if (count < maxRows) {
+      DeckTreeInput::Row& out = rows[count];
+      if (!authorRead) authorRead = index.readAuthor(record, author);
+      out.author = authorRead ? author : std::string();
+      if (!index.readTitle(record, out.title) || out.title.empty()) index.readName(record, out.title);
+      if (out.title.empty()) out.title = tr(STR_LIBRARY_UNKNOWN_TITLE);
+    }
+    count++;
+  }
+  return count;
 }
 
 // Staged back-out, shared by the Back button and the header's back arrow:

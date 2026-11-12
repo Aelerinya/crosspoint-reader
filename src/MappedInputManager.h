@@ -121,6 +121,10 @@ class MappedInputManager {
                               const char* up, const char* down) const;
   // Returns the raw front button index that was pressed this frame (or -1 if none).
   int getPressedFrontButton() const;
+  // Physical front button `position` (0 = leftmost .. 3), ignoring the remap:
+  // for positional layouts such as the Deck button tree.
+  bool wasFrontPositionPressed(int position) const;
+  bool isFrontPositionPressed(int position) const;
 
   // True when the control axis is flipped relative to the physical buttons: always on touch boards,
   // or when button-only boards opt in, while the screen is currently INVERTED / LANDSCAPE_CCW.

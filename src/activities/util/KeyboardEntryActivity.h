@@ -4,10 +4,12 @@
 
 #include <atomic>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 
 #include "activities/Activity.h"
+#include "components/themes/extra/DeckTreeInput.h"
 #include "util/ButtonNavigator.h"
 
 enum class InputType { Text, Password, Url };
@@ -32,6 +34,12 @@ class KeyboardEntryActivity : public Activity {
     deckHeader = std::move(header);
     deckTag = std::move(tag);
   }
+  // Deck button boards type with the button tree (DeckTreeInput). A search
+  // field shows its text in the display face; a preview adds live results.
+  void setSearchField(DeckTreeInput::Preview livePreview = nullptr) {
+    searchField = true;
+    preview = std::move(livePreview);
+  }
   void onEnter() override;
   void onExit() override;
   void loop() override;
@@ -48,6 +56,10 @@ class KeyboardEntryActivity : public Activity {
   size_t maxLength;
   InputType inputType;
   bool passwordVisible = false;
+  bool searchField = false;
+  DeckTreeInput::Preview preview;
+  bool treeMode = false;
+  std::unique_ptr<DeckTreeInput> tree;  // allocated in onEnter only in tree mode
 
   ButtonNavigator buttonNavigator;
 

@@ -3,6 +3,7 @@
 #include <BidiUtils.h>
 #include <HalGPIO.h>
 #include <I18n.h>
+#include <Memory.h>
 
 #include <algorithm>
 #include <cstring>
@@ -163,6 +164,12 @@ void KeyboardEntryActivity::onEnter() {
   touchRouter.holdMs = TOUCH_LONG_PRESS_MS;
   touchRouter.overrideHoldMs = TOUCH_DEL_LONG_PRESS_MS;
   interactionsReady = false;
+  treeMode = false;
+  if (deck::listsActive() && DeckTreeInput::supports(inputType, layoutId)) {
+    if (!tree) tree = makeUniqueNoThrow<DeckTreeInput>();
+    treeMode = tree != nullptr;  // out of memory: the stock keyboard still works
+    if (treeMode) tree->begin(inputType == InputType::Password, searchField, maxLength, preview, text, millis());
+  }
   requestUpdate();
 }
 
@@ -544,6 +551,33 @@ fui::Rect KeyboardEntryActivity::keyboardRect() const {
 }
 
 void KeyboardEntryActivity::loop() {
+  if (treeMode) {
+    switch (tree->loop(mappedInput, text, millis())) {
+      case DeckTreeInput::Action::Submit:
+        onComplete(text);
+        return;
+      case DeckTreeInput::Action::Cancel:
+        onCancel();
+        return;
+      case DeckTreeInput::Action::Redraw:
+        requestUpdate();
+        break;
+      case DeckTreeInput::Action::None:
+        break;
+    }
+    if (tree->previewDue()) {
+      // The preview reads the caller's shared state. Try: never wait out a
+      // panel refresh on the input task; it is retried on a later pass.
+      RenderLock lock(RenderLock::Mode::Try);
+      if (lock.ownsLock()) {
+        const bool done = tree->refreshPreview(text);
+        lock.unlock();
+        if (done) requestUpdate();
+      }
+    }
+    return;
+  }
+
   int tx = 0;
   int ty = 0;
 
@@ -743,6 +777,14 @@ void KeyboardEntryActivity::loop() {
 
 void KeyboardEntryActivity::render(RenderLock&&) {
   renderer.clearScreen();
+  if (treeMode) {
+    const char* header = !deckHeader.empty()                ? deckHeader.c_str()
+                         : inputType == InputType::Password ? "PASSWORD"
+                                                            : title.c_str();
+    tree->render(renderer, header, deckTag.c_str());
+    renderer.displayBuffer();
+    return;
+  }
 
   const auto pageWidth = renderer.getScreenWidth();
   const Rect content = UITheme::getContentArea(renderer);  // bezel-safe content bounds

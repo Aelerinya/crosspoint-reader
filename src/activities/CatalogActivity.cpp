@@ -78,6 +78,7 @@ void CatalogActivity::launchSearch() {
     fail(StrId::STR_MEMORY_ERROR);
     return;
   }
+  keyboard->setSearchField();  // remote catalog: no live results
   state = State::SEARCH_INPUT;
   requestUpdate();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {

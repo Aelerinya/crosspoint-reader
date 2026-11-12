@@ -37,6 +37,7 @@ Welcome to the **CrossPoint** firmware. This guide outlines the hardware control
       - [Cover settings](#cover-settings)
       - [Custom images](#custom-images)
     - [3.8 Custom Fonts (SD Card)](#38-custom-fonts-sd-card)
+    - [3.9 Text Entry with the Deck Theme](#39-text-entry-with-the-deck-theme)
   - [4. Reading Mode](#4-reading-mode)
     - [Page Turning](#page-turning)
     - [Chapter Navigation](#chapter-navigation)
@@ -641,6 +642,20 @@ Once installed, custom fonts appear in **Settings → Reader → Font Family** a
 If the reader shows **Damaged font file**, a `.cpfont` file on the SD card is broken (for example, from an interrupted copy). The affected characters are drawn blank. Delete the font family's folder and install it again.
 
 See [docs/sd-card-fonts.md](./docs/sd-card-fonts.md) for full installation details and SD card folder structure.
+
+### 3.9 Text Entry with the Deck Theme
+
+With the Deck theme on a button-only device, text fields use a button tree instead of the on-screen keyboard. Each press of a front button picks the group shown above it on the key bar, until one character is left. The four front buttons are always read left to right in their physical order, even if you remapped them. The key bar at the bottom always shows what each button picks next.
+
+- **Normal fields:** the most frequent letters take 2 presses (for example the second button, then the first, types `e`). The rightmost button is always **More**: the rarer letters and `.` take 3 presses, and **More → QZ.# → #** types one digit or symbol from the password tree.
+- **Password fields:** every character takes exactly 3 presses: `a–p`, `q–z`, `0–9`, then symbols.
+- **Side Up** (marked on the left edge of the screen): press for capitals (once = next letter, twice = locked, three times = off). Hold to delete; keep holding to repeat. Hold on an empty field to leave without saving. In the middle of a letter, press to go back one step, or hold to drop the whole letter.
+- **Side Down** (marked on the right edge of the screen): press for a space between letters. Hold to finish and save.
+- **Accents:** hold the last press of a letter (e, a, u, i, o, c). The keys then show its accented forms; press one to replace the letter.
+- **Map:** when no letter is in progress, hold the rightmost front button. It picks **More** as usual, and the screen then shows each key's groups and letters in large columns for the current step. The map stays open while you type. To close it, hold the rightmost button again when no letter is in progress.
+- Library search shows matching books under the field each time you pause typing.
+
+On devices whose side buttons are both on one edge, both marks are drawn on that edge, **Side Up** above **Side Down**. When the keyboard would start on a non-Latin layout (Cyrillic, Hebrew, Arabic), normal fields keep the on-screen keyboard.
 
 ---
 

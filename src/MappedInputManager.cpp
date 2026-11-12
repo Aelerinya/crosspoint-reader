@@ -507,6 +507,19 @@ MappedInputManager::Labels MappedInputManager::mapFrontLabels(const char* back, 
           labelForHardware(HalGPIO::BTN_LEFT), labelForHardware(HalGPIO::BTN_RIGHT)};
 }
 
+namespace {
+// Raw front buttons from left to right on the button-only boards.
+constexpr uint8_t kFrontPositions[] = {HalGPIO::BTN_BACK, HalGPIO::BTN_CONFIRM, HalGPIO::BTN_LEFT, HalGPIO::BTN_RIGHT};
+}  // namespace
+
+bool MappedInputManager::wasFrontPositionPressed(const int position) const {
+  return position >= 0 && position < 4 && gpio.wasPressed(kFrontPositions[position]);
+}
+
+bool MappedInputManager::isFrontPositionPressed(const int position) const {
+  return position >= 0 && position < 4 && gpio.isPressed(kFrontPositions[position]);
+}
+
 int MappedInputManager::getPressedFrontButton() const {
   // Scan the raw front buttons in hardware order.
   // This bypasses remapping so the remap activity can capture physical presses.

@@ -14,6 +14,7 @@
 #include "RecentBooksStore.h"
 #include "activities/UiTabListActivity.h"
 #include "components/OptionPopup.h"
+#include "components/themes/extra/DeckTreeInput.h"
 
 // One Library screen: every indexed book on the card shown by recency, title,
 // or author. The Recent shelf orders by file modification time (when a book
@@ -141,6 +142,9 @@ class LibraryListActivity final : public UiTabListActivity {
 
   // Data
   void applyFilter();
+  bool recordMatches(const library::ClixRecord& record, const std::string& needle, std::string& author,
+                     bool& authorRead);
+  int previewMatches(const std::string& q, DeckTreeInput::Row* rows, int maxRows);
   int bookRowCount() const;
   int rowFor(int entry) const;
   // fileName, when asked for, is the on-card name the row's icon derives from
