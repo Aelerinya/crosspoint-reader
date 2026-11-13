@@ -67,6 +67,7 @@ class ReaderActivity : public Activity {
   bool handleEndOfBookMenu(bool suppressConfirmRelease = false);
   bool handleEndOfBookPageTurn(bool prevTriggered, bool nextTriggered);
   void clearEndOfBookOptionsIfNeeded();
+  void allowFastInitialRefresh();
   void disableFastInitialRefresh();
   void notePageTurn(bool forward, bool succeeded);
   void flushReaderSession();
@@ -84,6 +85,9 @@ class ReaderActivity : public Activity {
   void render(RenderLock&& lock) override;
 
   bool isReaderActivity() const final { return true; }
+  // The first page can be a plain FAST refresh: its cleanup refresh (HALF +
+  // grayscale preconditioning) would only repeat the full refresh.
+  void onPanelClearedBeforeEnter() override { allowFastInitialRefresh(); }
   bool acceptsRemoteInput() const final { return pageRendered.load(std::memory_order_acquire); }
   bool handleForcedRefresh() final;
 };

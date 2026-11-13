@@ -51,6 +51,11 @@ class Activity {
   // transitions so no filesystem code races a raw SD-card owner.
   virtual bool requiresExclusiveStorageLoop() const { return false; }
   virtual bool isReaderActivity() const { return false; }
+  // Called before onEnter() when the Deck flash transition into this screen has
+  // just issued a full refresh (it may still be in flight), so the screen need
+  // not start with a cleanup refresh of its own. Must stay before onEnter():
+  // readers that show an interstitial there turn the cleanup back on.
+  virtual void onPanelClearedBeforeEnter() {}
   virtual bool acceptsRemoteInput() const { return false; }
   // Returns true when the activity schedules its own forced refresh.
   virtual bool handleForcedRefresh() { return false; }

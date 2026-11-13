@@ -215,6 +215,9 @@ void XtcReaderActivity::renderPage() {
       }
       pagesUntilFullRefresh = SETTINGS.getRefreshFrequency();
     } else {
+      // A Deck transition's last frames go out first (gray planes come after
+      // the base), so the base stays FAST instead of being promoted to HALF.
+      renderer.runBeforeNextDisplay();
       renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
       pagesUntilFullRefresh--;
     }

@@ -290,7 +290,9 @@ void ActivityManager::playDeckTransition() {
   };
   const char* to = destination(*pendingActivity);
   if (!to || !destination(*currentActivity)) return;
-  deck::transitionOut(renderer, to, SETTINGS.deckTransitions == CrossPointSettings::DECK_TRANSITIONS_FLASH);
+  const bool flash = SETTINGS.deckTransitions == CrossPointSettings::DECK_TRANSITIONS_FLASH;
+  deck::transitionOut(renderer, to, flash);
+  if (flash) pendingActivity->onPanelClearedBeforeEnter();
   renderer.setBeforeNextDisplay([this] { deck::transitionIn(renderer); });
 }
 
