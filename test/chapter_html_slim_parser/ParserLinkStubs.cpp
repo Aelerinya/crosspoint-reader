@@ -17,8 +17,9 @@ bool isSoftHyphen(uint32_t) { return false; }
 
 std::vector<Hyphenator::BreakInfo> Hyphenator::breakOffsets(const std::string&, bool) { return {}; }
 
-ImageBlock::ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height)
-    : imagePath(imagePath), srcPath(srcPath), width(width), height(height) {}
+ImageBlock::ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height,
+                       bool bilevel)
+    : imagePath(imagePath), srcPath(srcPath), width(width), height(height), bilevel(bilevel) {}
 
 bool ImageDecoderFactory::isFormatSupported(const std::string& path) {
   return Epub::enableGifProbeForTest && path.ends_with(".gif");

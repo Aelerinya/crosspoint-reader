@@ -90,6 +90,13 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 74
+
+Each `ImageBlock` gains a `u8 bilevel` after `height`: 1 when the image is a
+1-bit grayscale PNG (black and white only), read from its header at layout time.
+Pages whose only images are bilevel turn like text pages. Older sections are
+rebuilt.
+
 ### Version 73
 
 Version 73 keeps the binary layout and rebuilds completed and partial sections.
@@ -492,6 +499,7 @@ struct ImageBlock {
     String srcPath;
     s16 width;
     s16 height;
+    u8 bilevel [[comment("v74+: 1 = 1-bit grayscale PNG")]];
 };
 
 struct PageLine {

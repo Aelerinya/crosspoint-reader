@@ -12,7 +12,8 @@
 //
 // JPEG: walks marker segments (skipping EXIF/APPn of any size statefully, so
 // nothing is buffered) until a SOFn frame header yields the dimensions.
-// PNG: reads the IHDR fields at their fixed offsets (bytes 16..23).
+// PNG: reads the IHDR fields at their fixed offsets (bytes 16..23 dimensions,
+// 24 bit depth, 25 color type: depth 1 + type 0 = black and white only).
 // GIF: validates GIF87a/GIF89a and reads the logical screen size (bytes 6..9).
 class ImageDimsProbe : public Print {
  public:
@@ -51,4 +52,6 @@ class ImageDimsProbe : public Print {
   // that passes the INT16_MAX sanity check in getDimensions().
   uint32_t width = 0;
   uint32_t height = 0;
+  uint8_t pngBitDepth = 0;
+  bool bilevel = false;
 };

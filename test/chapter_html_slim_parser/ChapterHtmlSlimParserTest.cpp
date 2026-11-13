@@ -143,6 +143,26 @@ TEST(ImageDimsProbe, ReadsBothGifSignaturesInFragmentedStreams) {
   }
 }
 
+TEST(ImageDimsProbe, FlagsOnlyOneBitGrayscalePngsAsBilevel) {
+  struct Case {
+    uint8_t bitDepth, colorType;
+    bool bilevel;
+  };
+  for (const Case c : {Case{1, 0, true}, Case{8, 0, false}, Case{2, 0, false}, Case{1, 3, false}, Case{8, 2, false}}) {
+    // Signature, IHDR length + type, 420 x 71, bit depth, color type, then the rest of IHDR.
+    const uint8_t header[] = {0x89, 'P', 'N', 'G', 0x0D,       0x0A,        0x1A, 0x0A, 0, 0,
+                              0,    13,  'I', 'H', 'D',        'R',         0,    0,    1, 0xA4,
+                              0,    0,   0,   71,  c.bitDepth, c.colorType, 0,    0,    0};
+    ImageDimsProbe probe;
+    probe.write(header, sizeof(header));
+    ImageDimensions dims{};
+    ASSERT_TRUE(probe.getDimensions(dims));
+    EXPECT_EQ(dims.width, 420);
+    EXPECT_EQ(dims.height, 71);
+    EXPECT_EQ(dims.bilevel, c.bilevel) << int(c.bitDepth) << "/" << int(c.colorType);
+  }
+}
+
 TEST(ImageDimsProbe, RejectsInvalidGifHeadersAndDimensions) {
   const std::vector<std::vector<uint8_t>> headers = {
       {'G', 'I', 'F', '8', '8', 'a', 1, 0, 1, 0},   {'G', 'I', 'F', '8', '9', 'b', 1, 0, 1, 0},

@@ -10,6 +10,9 @@ class GfxRenderer;
 struct ImageDimensions {
   int16_t width;
   int16_t height;
+  // Black-and-white only (1-bit grayscale PNG): no gray to show, so the page
+  // can turn like a text page. Set by ImageDimsProbe; false when unknown.
+  bool bilevel = false;
 };
 
 struct RenderConfig {

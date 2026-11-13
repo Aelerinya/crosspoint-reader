@@ -170,10 +170,13 @@ class Page {
   bool serialize(HalFile& file) const;
   static std::unique_ptr<Page> deserialize(HalFile& file);
 
-  // Check if page contains any images (used to force full refresh)
-  bool hasImages() const {
-    return std::any_of(elements.begin(), elements.end(),
-                       [](const std::unique_ptr<PageElement>& el) { return el->getTag() == TAG_PageImage; });
+  // Images with gray to show: they need the image refresh path (a cleaner base
+  // and, on UC8279, the absolute gray waveform). Black-and-white images draw
+  // fine on the text path.
+  bool hasGrayImages() const {
+    return std::any_of(elements.begin(), elements.end(), [](const std::unique_ptr<PageElement>& element) {
+      return element->getTag() == TAG_PageImage && !static_cast<const PageImage&>(*element).getImageBlock().isBilevel();
+    });
   }
 
   bool hasImagesNeedingDecode() const {

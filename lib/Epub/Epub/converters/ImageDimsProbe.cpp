@@ -43,11 +43,13 @@ bool ImageDimsProbe::feed(const uint8_t b) {
         width = (width << 8) | b;
       } else if (pos >= 20 && pos < 24) {
         height = (height << 8) | b;
-        if (pos == 23) {
-          state = State::Done;
-          pos++;
-          return false;
-        }
+      } else if (pos == 24) {
+        pngBitDepth = b;
+      } else if (pos == 25) {
+        bilevel = pngBitDepth == 1 && b == 0;  // 1-bit grayscale
+        state = State::Done;
+        pos++;
+        return false;
       }
       pos++;
       return true;
@@ -153,6 +155,12 @@ size_t ImageDimsProbe::write(const uint8_t* data, const size_t len) {
 }
 
 bool ImageDimsProbe::getDimensions(ImageDimensions& out) const {
-  return state == State::Done &&
-         ImageToFramebufferDecoder::validateAndStoreDimensions(width, height, out, "image header");
+  // A PNG stream cut right after the dimensions still has them (bilevel unknown).
+  const bool pngDimsOnly = state == State::PngHeader && pos >= 24;
+  if ((state != State::Done && !pngDimsOnly) ||
+      !ImageToFramebufferDecoder::validateAndStoreDimensions(width, height, out, "image header")) {
+    return false;
+  }
+  out.bilevel = bilevel;
+  return true;
 }

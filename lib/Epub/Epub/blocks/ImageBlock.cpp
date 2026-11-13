@@ -18,8 +18,9 @@
 // - uint16_t height
 // - uint8_t pixels[...] - 2 bits per pixel, packed (4 pixels per byte), row-major order
 
-ImageBlock::ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height)
-    : imagePath(imagePath), srcPath(srcPath), width(width), height(height) {}
+ImageBlock::ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height,
+                       const bool bilevel)
+    : imagePath(imagePath), srcPath(srcPath), width(width), height(height), bilevel(bilevel) {}
 
 void* ImageBlock::extractCtx = nullptr;
 ImageBlock::ExtractFn ImageBlock::extractFn = nullptr;
@@ -420,6 +421,7 @@ bool ImageBlock::serialize(HalFile& file) {
   serialization::writeString(file, srcPath);
   serialization::writePod(file, width);
   serialization::writePod(file, height);
+  serialization::writePod(file, static_cast<uint8_t>(bilevel ? 1 : 0));
   return true;
 }
 
@@ -429,7 +431,9 @@ std::unique_ptr<ImageBlock> ImageBlock::deserialize(HalFile& file) {
   serialization::readString(file, path);
   serialization::readString(file, src);
   int16_t w, h;
+  uint8_t bilevel = 0;
   serialization::readPod(file, w);
   serialization::readPod(file, h);
-  return std::unique_ptr<ImageBlock>(new (std::nothrow) ImageBlock(path, src, w, h));
+  serialization::readPod(file, bilevel);
+  return std::unique_ptr<ImageBlock>(new (std::nothrow) ImageBlock(path, src, w, h, bilevel != 0));
 }

@@ -8,12 +8,15 @@
 
 class ImageBlock final : public Block {
  public:
-  ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height);
+  ImageBlock(const std::string& imagePath, const std::string& srcPath, int16_t width, int16_t height,
+             bool bilevel = false);
   ~ImageBlock() override = default;
 
   const std::string& getImagePath() const { return imagePath; }
   int16_t getWidth() const { return width; }
   int16_t getHeight() const { return height; }
+  // Only black and white pixels (1-bit PNG): needs no gray image pass.
+  bool isBilevel() const { return bilevel; }
 
   bool hasValidCache() const;
   bool needsDecode() const;
@@ -47,6 +50,7 @@ class ImageBlock final : public Block {
   std::string srcPath;  // book-internal source href; empty once known-extracted
   int16_t width;
   int16_t height;
+  bool bilevel;
 
   static void* extractCtx;
   static ExtractFn extractFn;
