@@ -39,7 +39,7 @@ struct Rect {
 };
 
 void compare(int orientation, int rotation, bool twoBit, Plane plane, bool state, int width, int height, int x, int y,
-             int originY, int rows, Rect clip) {
+             int originY, int rows, Rect clip, bool lightInkEdges = false) {
   SCOPED_TRACE(::testing::Message() << orientation << ',' << rotation << ',' << twoBit << ',' << static_cast<int>(plane)
                                     << ',' << state << " size=" << width << 'x' << height << " at=" << x << ',' << y
                                     << " band=" << originY << ',' << rows);
@@ -63,8 +63,9 @@ void compare(int orientation, int rotation, bool twoBit, Plane plane, bool state
       bool black = state;
       if (twoBit) {
         const int value = 3 - ((bitmap[source / 4] >> ((3 - source % 4) * 2)) & 3);
-        if (plane == Plane::BW) draw = value < 3;
-        if (plane == Plane::GrayLSB) draw = value == 1;
+        const bool lightEdges = lightInkEdges && !state;
+        if (plane == Plane::BW) draw = lightEdges ? value == 0 : value < 3;
+        if (plane == Plane::GrayLSB) draw = lightEdges ? value == 2 : value == 1;
         if (plane == Plane::GrayMSB) draw = value == 1 || value == 2;
         if (plane != Plane::BW) black = false;
       } else {
@@ -87,7 +88,7 @@ void compare(int orientation, int rotation, bool twoBit, Plane plane, bool state
   const auto [yx, yy] = physical(orientation, x + dyX, y + dyY);
   const glyphBitmap::Target target{
       actual.data() + 16, PANEL_WIDTH, STRIDE, originY, rows, {px, py, xx - px, xy - py, yx - px, yy - py}};
-  glyphBitmap::draw(bitmap.data(), width, height, twoBit, plane, state, target, local);
+  glyphBitmap::draw(bitmap.data(), width, height, twoBit, plane, state, target, local, lightInkEdges);
   EXPECT_EQ(expected, actual);
 }
 }  // namespace
@@ -121,6 +122,21 @@ TEST(GlyphBitmap, EmptyAndFullyClippedGlyphsDoNotWrite) {
       compare(orientation, rotation, true, Plane::BW, true, 0, 0, 0, 0, 0, 32, {0, 0, 40, 32});
       compare(orientation, rotation, true, Plane::BW, true, 11, 9, 100, 100, 0, 32, {0, 0, 40, 32});
       compare(orientation, rotation, true, Plane::BW, true, 11, 9, 0, 0, 0, 32, {12, 10, 15, 20});
+    }
+  }
+}
+
+// Light text for an overlay anti-aliasing pass: B/W lights only full coverage;
+// MSB marks both edge levels, LSB the less covered one (value 1).
+TEST(GlyphBitmap, LightInkEdgesLeaveEdgesForTheGrayPass) {
+  for (int orientation = 0; orientation < 4; ++orientation) {
+    for (Plane plane : {Plane::BW, Plane::GrayLSB, Plane::GrayMSB}) {
+      for (bool state : {false, true}) {
+        for (int width : {3, 16, 31}) {
+          compare(orientation, 0, true, plane, state, width, 13, 9, 11, 0, 32, {-20, -20, 60, 60}, true);
+          compare(orientation, 1, true, plane, state, width, 13, 9, 11, 7, 11, {2, 3, 18, 20}, true);
+        }
+      }
     }
   }
 }

@@ -90,6 +90,22 @@ if (parsedSize != fileSize) {
 
 ## `section.bin`
 
+### Version 75
+
+The header gains `u8 chapterHeadingStyleId` after `wordSpacingPercent`: the id of
+the UI theme's chapter heading style (Deck = 1), or 0 when the theme draws no
+headings. It is part of cache validation, so switching to or from that theme, or
+a style change that bumps its id, rebuilds sections. Pages gain
+`TAG_PageChapterHeading` (6): position, width, height, then the kicker and title
+as length-prefixed UTF-8 strings (each at most 600 bytes). It replaces the first
+`h1`-`h3` of a chapter document when at most 200 non-space characters of body
+text come before it and the style can draw the text (otherwise the book's own
+heading stays and later headings are not tried). Documents whose file name looks
+like front matter (cover, title, toc, ...), headings inside tables, and documents
+that already carry the style's pre-rendered heading (class `x4-deck-head`) are
+left alone. The heading's text is not part of the page's text lines, so word
+lookup, clippings and text extraction skip it. Older sections are rebuilt.
+
 ### Version 74
 
 Each `ImageBlock` gains a `u8 bilevel` after `height`: 1 when the image is a
@@ -404,7 +420,7 @@ import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 64
+#define EXPECTED_VERSION 75
 #define MAX_STRING_LENGTH 65535
 #define FOOTNOTE_NUMBER_LEN 32
 #define FOOTNOTE_HREF_LEN 256
@@ -426,7 +442,8 @@ enum PageElementTag : u8 {
     TAG_PageImage = 2,
     TAG_PageHorizontalRule = 3,
     TAG_PageDropCap = 4,
-    TAG_PageBorderBox = 5
+    TAG_PageBorderBox = 5,
+    TAG_PageChapterHeading = 6
 };
 
 enum WordStyle : u8 {
@@ -545,6 +562,15 @@ struct PageBorderBox {
     bool shaded;
 };
 
+struct PageChapterHeading {
+    s16 xPos;
+    s16 yPos;
+    u16 width;
+    u16 height;
+    String kicker;
+    String title;
+};
+
 struct PageElement {
     PageElementTag pageElementType;
     if (pageElementType == TAG_PageLine) {
@@ -557,6 +583,8 @@ struct PageElement {
         PageDropCap dropCap [[inline]];
     } else if (pageElementType == TAG_PageBorderBox) {
         PageBorderBox borderBox [[inline]];
+    } else if (pageElementType == TAG_PageChapterHeading) {
+        PageChapterHeading chapterHeading [[inline]];
     } else {
         std::error(std::format("Unknown page element type: {}", pageElementType));
     }
@@ -609,6 +637,7 @@ struct SectionBin {
     bool focusReadingEnabled;
     s8 characterSpacing;
     u8 wordSpacingPercent;
+    u8 chapterHeadingStyleId;
 
     u16 pageCount;
     u32 pageLutOffset;

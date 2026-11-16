@@ -90,14 +90,23 @@ __attribute__((always_inline)) inline void paint(uint8_t* buffer, int destinatio
 //   set bits, because there 0 means leave alone and 1 means update: MSB paints
 //   both grays, LSB paints dark gray only. 1bpp glyphs paint ink with state on
 //   every plane.
+// lightInkEdges (light ink on a dark ground): an overlay gray pass can only
+//   lighten pixels that are black in the B/W base, so B/W paints only value 3
+//   light (a slightly lighter but complete letter on its own) and leaves the
+//   edges dark; MSB marks values 1 and 2, LSB marks value 1, so the less
+//   covered edge shows dark gray and the more covered one light gray.
 // Clipping happens before pixel decoding, so fully hidden glyphs cost nothing.
 inline void draw(const uint8_t* bitmap, int width, int height, bool twoBit, Plane plane, bool state,
-                 const Target& target, Clip clip) {
+                 const Target& target, Clip clip, bool lightInkEdges = false) {
   // Bit n of levels set means source value n is painted.
   uint8_t levels = 0x02;
   bool clearBits = state;
   if (twoBit) {
-    levels = plane == Plane::BW ? 0x0e : plane == Plane::GrayMSB ? 0x06 : 0x04;
+    if (lightInkEdges && !state) {
+      levels = plane == Plane::BW ? 0x08 : plane == Plane::GrayMSB ? 0x06 : 0x02;
+    } else {
+      levels = plane == Plane::BW ? 0x0e : plane == Plane::GrayMSB ? 0x06 : 0x04;
+    }
     if (plane != Plane::BW) clearBits = false;
   }
 

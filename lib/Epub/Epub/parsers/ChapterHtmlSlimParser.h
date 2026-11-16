@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "Epub/ChapterHeading.h"
 #include "Epub/FootnoteEntry.h"
 #include "Epub/ParsedText.h"
 #include "Epub/blocks/ImageBlock.h"
@@ -105,6 +106,15 @@ class ChapterHtmlSlimParser {
   bool effectiveSmallCaps = false;
   bool effectivePreserveWhitespace = false;
   bool pendingPageBreak = false;  // set when a page-break-after element closes
+
+  // Theme-drawn opening heading (Deck): the document's first h1-h3, when little body
+  // text comes before it, becomes a PageChapterHeading instead of book text.
+  static constexpr uint16_t MAX_TEXT_BEFORE_CHAPTER_HEADING = 200;  // non-space codepoints
+  const ChapterHeadingStyle* chapterHeadingStyle = nullptr;
+  std::string bookTitle;
+  bool chapterHeadingDecided = false;  // first h1-h3 (or a pre-rendered heading) seen
+  uint32_t textBeforeChapterHeading = 0;
+  bool emitChapterHeading(const char* tagName, bool breakBefore);
 
   // Initial letter captured from a ::first-letter block or a leading float/initial-letter span,
   // drawn as a PageDropCap when its block is laid out.
@@ -325,6 +335,11 @@ class ChapterHtmlSlimParser {
     wordSpacingPercent = wordPercent;
   }
   void setParagraphIndentSpaces(const uint8_t spaces) { paragraphIndentSpaces = spaces; }
+  // Draws the chapter's opening heading with `style`; the kicker falls back to `title`.
+  void setChapterHeadingStyle(const ChapterHeadingStyle* style, std::string title) {
+    chapterHeadingStyle = style;
+    bookTitle = std::move(title);
+  }
 
   // One-shot parse: builds every page before returning (begin + step* + finish).
   bool parseAndBuildPages();

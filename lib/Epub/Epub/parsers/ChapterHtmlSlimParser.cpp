@@ -829,6 +829,91 @@ void ChapterHtmlSlimParser::startNewTextBlock(const BlockStyle& blockStyle, cons
   listItemBulletOnly = false;
 }
 
+// Places the theme-drawn heading for the <tagName> element starting at the parser's
+// current byte. False (nothing changed) keeps the book's own heading.
+// Kept out of startElement so its locals stay off that frame for every other element.
+__attribute__((noinline)) bool ChapterHtmlSlimParser::emitChapterHeading(const char* tagName, const bool breakBefore) {
+  if (!xmlParser_) return false;
+  chapterHeading::ScannedHeading scanned;
+  {
+    HalFile file;
+    if (!Storage.openFileForRead("EHP", filepath, file) ||
+        !file.seek(static_cast<size_t>(XML_GetCurrentByteIndex(xmlParser_))) ||
+        !chapterHeading::scanHeading(file, tagName, scanned)) {
+      return false;
+    }
+  }
+  std::string kicker;
+  std::string title;
+  chapterHeading::splitHeading(scanned.text, bookTitle, kicker, title);
+  const uint16_t height = chapterHeadingStyle->measure(renderer, kicker.c_str(), title.c_str(), viewportWidth);
+  if (height == 0 || height > viewportHeight) return false;
+
+  // The pending anchor (the heading's own id, or a wrapper's like <section id>) is
+  // recorded once the heading's page is known.
+  std::string headingAnchor = std::move(pendingAnchorId);
+  pendingAnchorId.clear();
+
+  if (partWordBufferIndex > 0) flushPartWordBuffer();
+  if (currentTextBlock) {
+    const BlockStyle parentBlockStyle = currentTextBlock->getBlockStyle();
+    startNewTextBlock(parentBlockStyle);
+  }
+  if (stopRequested) return true;
+  if (breakBefore) pendingPageBreak = true;
+  applyPendingPageBreak();
+  if (stopRequested) return true;
+  if (!currentPage) {
+    currentPage.reset(new (std::nothrow) Page());
+    if (!currentPage) {
+      LOG_ERR("EHP", "Failed to create page for chapter heading");
+      layoutOom = true;
+      return true;
+    }
+    currentPageNextY = 0;
+    currentPageVisibleOffsetSet = false;
+  }
+
+  const int lineHeight = renderer.getLineHeight(fontId, lineCompression);
+  // Keep the heading with two lines of what follows.
+  if (!currentPage->elements.empty() &&
+      currentPageNextY + std::max(lineHeight, lastLineGlyphBottom() - currentPageNextY) + height + 3 * lineHeight >
+          viewportHeight) {
+    setCurrentPageVisibleOffset(visibleTextOffset);
+    completeCurrentPage();
+    if (stopRequested) return true;
+  }
+
+  // Anchors on and inside the heading land on its page; a TOC anchor starts a new page.
+  if (!headingAnchor.empty()) {
+    pendingAnchorId = std::move(headingAnchor);
+    flushPendingAnchor();
+  }
+  for (std::string& id : scanned.ids) {
+    const bool isTocAnchor = std::find(tocAnchors.begin(), tocAnchors.end(), id) != tocAnchors.end();
+    if (!isTocAnchor && anchorData.size() >= MAX_ANCHORS_PER_CHAPTER) continue;
+    pendingAnchorId = std::move(id);
+    flushPendingAnchor();
+  }
+  if (stopRequested) return true;
+
+  const int top = currentPage->elements.empty() ? 0 : std::max(lineHeight, lastLineGlyphBottom() - currentPageNextY);
+  const int y = currentPageNextY + top;
+  auto heading = makeUniqueNoThrow<PageChapterHeading>(viewportWidth, height, std::move(kicker), std::move(title), 0,
+                                                       static_cast<int16_t>(y));
+  if (!heading) {
+    LOG_ERR("EHP", "OOM: PageChapterHeading");
+    layoutOom = true;
+    return true;
+  }
+  currentPage->elements.push_back(std::move(heading));
+  setCurrentPageVisibleOffset(visibleTextOffset);
+  noteContent(y, y + height);
+  keepWithNextLines = 0;
+  currentPageNextY = static_cast<int16_t>(std::min<int>(y + height + lineHeight, viewportHeight));
+  return true;
+}
+
 void ChapterHtmlSlimParser::emitHorizontalRule(const BlockStyle& blockStyle) {
   if (stopRequested) return;
   if (partWordBufferIndex > 0) {
@@ -2084,6 +2169,22 @@ void XMLCALL ChapterHtmlSlimParser::startElement(void* userData, const XML_Char*
     return;
   }
 
+  if (self->chapterHeadingStyle && !self->chapterHeadingDecided && self->tableDepth == 0) {
+    const char* baked = self->chapterHeadingStyle->bakedHeadingClass;
+    if (baked && classAttr.find(baked) != std::string::npos) {
+      self->chapterHeadingDecided = true;  // the book draws this heading itself
+    } else if (strcmp(name, "h1") == 0 || strcmp(name, "h2") == 0 || strcmp(name, "h3") == 0) {
+      self->chapterHeadingDecided = true;
+      const bool breakBefore = cssStyle.hasPageBreakBefore() && cssStyle.pageBreakBefore;
+      if (self->textBeforeChapterHeading <= MAX_TEXT_BEFORE_CHAPTER_HEADING &&
+          self->emitChapterHeading(name, breakBefore)) {
+        self->skipUntilDepth = self->depth;
+        self->depth += 1;
+        return;
+      }
+    }
+  }
+
   if (matches(name, HEADER_TAGS, std::size(HEADER_TAGS))) {
     // Text running straight into a block ("text<h3>…") is still in the part-word
     // buffer; flush it into the block it belongs to before that block is replaced.
@@ -2329,6 +2430,14 @@ void XMLCALL ChapterHtmlSlimParser::characterData(void* userData, const XML_Char
   // Middle of skip
   if (self->skipUntilDepth < self->depth) {
     return;
+  }
+
+  if (self->chapterHeadingStyle && !self->chapterHeadingDecided && countVisibleOffsets) {
+    for (int i = 0; i < len; ++i) {
+      if (!isWhitespace(s[i]) && (static_cast<uint8_t>(s[i]) & 0xC0) != 0x80) self->textBeforeChapterHeading++;
+    }
+    // Too much text for a heading to open the chapter: stop looking.
+    if (self->textBeforeChapterHeading > MAX_TEXT_BEFORE_CHAPTER_HEADING) self->chapterHeadingDecided = true;
   }
 
   // Collect ruby text instead of normal word processing.

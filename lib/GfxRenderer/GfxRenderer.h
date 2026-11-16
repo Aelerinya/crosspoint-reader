@@ -55,6 +55,7 @@ class GfxRenderer {
   mutable bool ditherImagesInBw = false;
   // Rounded-rect calls draw 45° cuts (top-left and bottom-right) instead of arcs.
   bool chamferCorners_ = false;
+  mutable bool lightTextEdges_ = false;
   mutable std::function<void()> beforeNextDisplay_;
   // Fills (or strokes, lineWidth > 0) a rect with chamfered corners.
   void chamferRect(int x, int y, int width, int height, int cut, bool cutTopLeft, bool cutBottomRight, int lineWidth,
@@ -334,6 +335,11 @@ class GfxRenderer {
   void maskRoundedRectOutsideCorners(int x, int y, int width, int height, int radius, Color color = Color::White) const;
   // Theme hook (Deck): rounded rects become chamfered (radius = cut, capped at 14 px).
   void setChamferCorners(bool on) { chamferCorners_ = on; }
+  // While on, light (white) 2-bit text is drawn so an overlay anti-aliasing
+  // pass can smooth it: B/W lights only full-coverage pixels (a slightly
+  // lighter letter when no gray pass follows), the gray planes lighten the
+  // edges (glyphBitmap::draw lightInkEdges).
+  void setLightTextEdges(bool on) const { lightTextEdges_ = on; }
   // One-shot hook run at the start of the next displayBuffer* call, before that
   // frame goes out (Deck screen transitions). A grayscale base drops it instead
   // (extra refreshes there would disturb the gray pass) and refreshes HALF: the

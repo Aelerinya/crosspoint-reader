@@ -6,6 +6,8 @@
 #include <Serialization.h>
 #include <Utf8.h>
 
+#include "ChapterHeading.h"
+
 namespace {
 
 template <typename Predicate>
@@ -172,6 +174,40 @@ std::unique_ptr<PageHorizontalRule> PageHorizontalRule::deserialize(HalFile& fil
     return nullptr;
   }
   return rule;
+}
+
+void PageChapterHeading::render(GfxRenderer& renderer, const int fontId, const int xOffset, const int yOffset) {
+  if (const ChapterHeadingStyle* style = ChapterHeadingStyle::active()) {
+    style->draw(renderer, kicker.c_str(), title.c_str(), xPos + xOffset, yPos + yOffset, width);
+    return;
+  }
+  // The theme changed without a rebuild (the section cache keys on it, so this is a backstop).
+  renderer.drawText(fontId, xPos + xOffset, yPos + yOffset, title.c_str(), true, EpdFontFamily::BOLD);
+}
+
+bool PageChapterHeading::serialize(HalFile& file) {
+  return serialization::tryWritePod(file, xPos) && serialization::tryWritePod(file, yPos) &&
+         serialization::tryWritePod(file, width) && serialization::tryWritePod(file, height) &&
+         serialization::tryWriteString(file, kicker) && serialization::tryWriteString(file, title);
+}
+
+std::unique_ptr<PageChapterHeading> PageChapterHeading::deserialize(HalFile& file) {
+  int16_t xPos = 0;
+  int16_t yPos = 0;
+  uint16_t width = 0;
+  uint16_t height = 0;
+  std::string kicker;
+  std::string title;
+  if (!serialization::tryReadPod(file, xPos) || !serialization::tryReadPod(file, yPos) ||
+      !serialization::tryReadPod(file, width) || !serialization::tryReadPod(file, height) ||
+      !serialization::tryReadString(file, kicker, MAX_TEXT_BYTES) ||
+      !serialization::tryReadString(file, title, MAX_TEXT_BYTES) || width == 0 || height == 0 || title.empty()) {
+    LOG_ERR("PGE", "Deserialization failed: invalid chapter heading");
+    return nullptr;
+  }
+  auto heading = makeUniqueNoThrow<PageChapterHeading>(width, height, std::move(kicker), std::move(title), xPos, yPos);
+  if (!heading) LOG_ERR("PGE", "Deserialization failed: could not allocate PageChapterHeading");
+  return heading;
 }
 
 PageDropCap::PageDropCap(const int32_t fontId, const uint16_t scale256, const EpdFontFamily::Style style,
@@ -409,6 +445,12 @@ std::unique_ptr<Page> Page::deserialize(HalFile& file) {
         return nullptr;
       }
       page->elements.push_back(std::move(box));
+    } else if (tag == TAG_PageChapterHeading) {
+      auto heading = PageChapterHeading::deserialize(file);
+      if (!heading) {
+        return nullptr;
+      }
+      page->elements.push_back(std::move(heading));
     } else {
       LOG_ERR("PGE", "Deserialization failed: Unknown tag %u", tag);
       return nullptr;

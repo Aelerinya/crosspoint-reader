@@ -1,5 +1,6 @@
 #include <Epub.h>
 #include <Epub/Page.h>
+#include <Epub/ReaderRenderSpec.h>
 #include <Epub/converters/ImageDimsProbe.h>
 #include <GfxRenderer.h>
 #include <gtest/gtest.h>
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -2319,4 +2321,250 @@ TEST(TextDecorationPosition, UnderlineStaysBelowBaseline) {
     line->render(renderer, 0, 0, 20);
     EXPECT_EQ(renderer.lastLineY, 34);
   });
+}
+
+TEST(ChapterHeadingSplit, MatchesThePrepScript) {
+  std::string kicker;
+  std::string title;
+  chapterHeading::splitHeading("Chapter 1: Supply", "Book", kicker, title);
+  EXPECT_EQ(kicker, "Chapter 1");
+  EXPECT_EQ(title, "Supply");
+  chapterHeading::splitHeading("Part One \xE2\x80\x94 The Road", "Book", kicker, title);
+  EXPECT_EQ(kicker, "Part One");
+  EXPECT_EQ(title, "The Road");
+  chapterHeading::splitHeading("Book I - Ascent", "Book", kicker, title);
+  EXPECT_EQ(kicker, "Book I");
+  EXPECT_EQ(title, "Ascent");
+  // No separator, a hyphen without spaces, a one-letter title, a prefix past 32 characters.
+  for (const char* text : {"Of Solitude", "Well-Being", "Act 1: X", "A very long opening phrase that goes on: Title"}) {
+    chapterHeading::splitHeading(text, "Book", kicker, title);
+    EXPECT_EQ(kicker, "Book") << text;
+    EXPECT_EQ(title, text);
+  }
+}
+
+TEST(ChapterHeadingFiles, SkipsFrontMatter) {
+  EXPECT_TRUE(chapterHeading::isFrontMatterFile("OEBPS/Text/Cover.xhtml"));
+  EXPECT_TRUE(chapterHeading::isFrontMatterFile("toc.xhtml"));
+  EXPECT_TRUE(chapterHeading::isFrontMatterFile("titlepage.xhtml"));
+  EXPECT_TRUE(chapterHeading::isFrontMatterFile("couverture.xhtml"));
+  EXPECT_TRUE(chapterHeading::isFrontMatterFile("Text/sommaire.xhtml"));
+  EXPECT_FALSE(chapterHeading::isFrontMatterFile("OEBPS/Text/chapter01.xhtml"));
+  for (const char* name : {"discovery.xhtml", "ch3_subtitle.xhtml", "Canavan.html", "protocol.xhtml"}) {
+    EXPECT_FALSE(chapterHeading::isFrontMatterFile(name)) << name;
+  }
+}
+
+TEST(ChapterHeadingSplit, KickerFromALongBookTitleIsCapped) {
+  std::string kicker;
+  std::string title;
+  chapterHeading::splitHeading("Plain", std::string(700, 'B'), kicker, title);
+  EXPECT_EQ(kicker.size(), chapterHeading::MAX_KICKER_CODEPOINTS);
+  EXPECT_LE(kicker.size(), PageChapterHeading::MAX_TEXT_BYTES);
+}
+
+namespace {
+int headingMeasureCalls = 0;
+uint16_t fixedHeadingMeasure(const GfxRenderer&, const char*, const char* title, uint16_t) {
+  ++headingMeasureCalls;
+  return strcmp(title, "Undrawable") == 0 ? 0 : 60;
+}
+void noHeadingDraw(const GfxRenderer&, const char*, const char*, int, int, uint16_t) {}
+constexpr ChapterHeadingStyle kTestHeadingStyle{1, "x4-deck-head", fixedHeadingMeasure, noHeadingDraw};
+}  // namespace
+
+class ChapterHeadingTest : public ChapterHtmlSlimParserTest {
+ protected:
+  std::vector<std::unique_ptr<Page>> pages;
+
+  void parse(const std::string& body, const bool themed = true) {
+    const std::string html = "<html><body>" + body + "</body></html>";
+    const auto tempDir = std::filesystem::temp_directory_path();
+    const std::string testId = std::to_string(std::hash<std::string>{}(html));
+    filepath = (tempDir / ("crosspoint-chapter-heading-" + testId + ".xhtml")).string();
+    const auto cachePath = (tempDir / ("crosspoint-chapter-heading-" + testId + ".bin")).string();
+    {
+      HalFile file;
+      ASSERT_TRUE(file.open(filepath.c_str(), "wb"));
+      ASSERT_EQ(file.write(html.data(), html.size()), html.size());
+    }
+    if (themed) parser.setChapterHeadingStyle(&kTestHeadingStyle, "The Book");
+    // Pages go through the section cache format.
+    parser.completePageFn = [&](std::unique_ptr<Page> page, auto, auto, auto) {
+      {
+        HalFile file;
+        ASSERT_TRUE(file.open(cachePath.c_str(), "wb"));
+        ASSERT_TRUE(page->serialize(file));
+      }
+      HalFile file;
+      ASSERT_TRUE(file.open(cachePath.c_str(), "rb"));
+      auto cached = Page::deserialize(file);
+      ASSERT_NE(cached, nullptr);
+      pages.push_back(std::move(cached));
+    };
+    headingMeasureCalls = 0;
+    EXPECT_TRUE(parser.parseAndBuildPages());
+    std::filesystem::remove(filepath);
+    std::filesystem::remove(cachePath);
+  }
+
+  std::vector<const PageChapterHeading*> headings() const {
+    std::vector<const PageChapterHeading*> found;
+    for (const auto& page : pages) {
+      for (const auto& element : page->elements) {
+        if (element->getTag() == TAG_PageChapterHeading) {
+          found.push_back(static_cast<const PageChapterHeading*>(element.get()));
+        }
+      }
+    }
+    return found;
+  }
+
+  std::string pageText() const {
+    std::string text;
+    for (const auto& page : pages) {
+      for (const auto& element : page->elements) {
+        if (element->getTag() != TAG_PageLine) continue;
+        const auto& block = *static_cast<const PageLine&>(*element).getBlock();
+        for (uint16_t i = 0; i < block.wordCount(); ++i) text += std::string(block.wordText(i)) + " ";
+      }
+    }
+    return text;
+  }
+
+  std::optional<uint16_t> anchorPage(const std::string& id) const {
+    for (const auto& [anchor, page] : parser.getAnchors()) {
+      if (anchor == id) return page;
+    }
+    return std::nullopt;
+  }
+};
+
+TEST_F(ChapterHeadingTest, OpeningHeadingBecomesThemedBlock) {
+  parse("<h1 id=\"ch1\">Chapter 1: <em id=\"inner\">Supply</em></h1><p>First words.</p>");
+  const auto found = headings();
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0]->getKicker(), "Chapter 1");
+  EXPECT_EQ(found[0]->getTitle(), "Supply");
+  EXPECT_EQ(found[0]->getHeight(), 60);
+  EXPECT_EQ(found[0]->yPos, 0);
+  EXPECT_EQ(pageText(), "First words. ");
+  EXPECT_EQ(anchorPage("ch1"), 0);
+  EXPECT_EQ(anchorPage("inner"), 0);
+  // The heading's text still counts toward reading positions.
+  EXPECT_EQ(parser.visibleTextOffset, strlen("Chapter 1: SupplyFirst words."));
+}
+
+TEST_F(ChapterHeadingTest, EntitiesAndBookTitleKicker) {
+  parse("<h2>Fish &amp; Chips&#160;&#x2014;<br/>Again</h2><p>Body</p>");
+  const auto found = headings();
+  ASSERT_EQ(found.size(), 1u);
+  EXPECT_EQ(found[0]->getKicker(), "Fish & Chips");  // a spaced dash splits like a colon
+  EXPECT_EQ(found[0]->getTitle(), "Again");
+
+  pages.clear();
+  parser.chapterHeadingDecided = false;
+  parse("<h2>Of &lt;Solitude&gt;</h2><p>Body</p>");
+  ASSERT_EQ(headings().size(), 1u);
+  EXPECT_EQ(headings()[0]->getKicker(), "The Book");
+  EXPECT_EQ(headings()[0]->getTitle(), "Of <Solitude>");
+}
+
+TEST_F(ChapterHeadingTest, FrenchSpacesSplitAndCollapse) {
+  // U+202F before the colon, U+00A0 inside the title, a soft hyphen.
+  parse(
+      "<h1>Chapitre\xC2\xA0"
+      "1\xE2\x80\xAF: L\xE2\x80\x99"
+      "au\xC2\xAD"
+      "be\xC2\xA0"
+      "grise</h1><p>Texte</p>");
+  ASSERT_EQ(headings().size(), 1u);
+  EXPECT_EQ(headings()[0]->getKicker(), "Chapitre 1");
+  EXPECT_EQ(headings()[0]->getTitle(),
+            "L\xE2\x80\x99"
+            "aube grise");
+}
+
+TEST_F(ChapterHeadingTest, WrapperAnchorLandsWithTheHeading) {
+  parse("<section id=\"sec\"><h1 id=\"h\">Title</h1><p>Body</p></section>");
+  ASSERT_EQ(headings().size(), 1u);
+  EXPECT_EQ(anchorPage("sec"), 0);
+  EXPECT_EQ(anchorPage("h"), 0);
+}
+
+TEST_F(ChapterHeadingTest, SelfClosingHeadingIsNotScannedPast) {
+  parse("<h2 class=\"pb\"/><h2>Chapter 1</h2><p>Body</p>");
+  EXPECT_TRUE(headings().empty());
+  EXPECT_NE(pageText().find("Chapter"), std::string::npos);
+}
+
+TEST_F(ChapterHeadingTest, OnlyTheFirstHeadingNearTheTop) {
+  parse("<h1>One</h1><p>Body</p><h2>Two</h2><p>More</p>");
+  ASSERT_EQ(headings().size(), 1u);
+  EXPECT_EQ(headings()[0]->getTitle(), "One");
+  EXPECT_NE(pageText().find("Two"), std::string::npos);
+
+  pages.clear();
+  parser.chapterHeadingDecided = false;
+  parser.textBeforeChapterHeading = 0;
+  std::string intro;
+  for (int i = 0; i < 30; ++i) intro += "lorem ipsum ";
+  parse("<p>" + intro + "</p><h1>Late</h1>");
+  EXPECT_TRUE(headings().empty());
+  EXPECT_NE(pageText().find("Late"), std::string::npos);
+}
+
+TEST_F(ChapterHeadingTest, PrerenderedHeadingIsKept) {
+  parse("<div class=\"x4-deck-head\"><img alt=\"Chapter 1\"/></div><p>Intro</p><h2>Section</h2><p>Body</p>");
+  EXPECT_TRUE(headings().empty());
+  EXPECT_EQ(headingMeasureCalls, 0);
+  EXPECT_NE(pageText().find("Section"), std::string::npos);
+}
+
+TEST_F(ChapterHeadingTest, BookHeadingWhenTheStyleDeclines) {
+  parse("<h1>Undrawable</h1><p>Body</p>");
+  EXPECT_TRUE(headings().empty());
+  EXPECT_EQ(headingMeasureCalls, 1);
+  EXPECT_EQ(pageText(), "Undrawable Body ");
+}
+
+TEST_F(ChapterHeadingTest, BookHeadingWithoutStyleOrForUnknownEntities) {
+  parse("<h1>Plain</h1><p>Body</p>", false);
+  EXPECT_TRUE(headings().empty());
+  EXPECT_EQ(pageText(), "Plain Body ");
+}
+
+TEST(ChapterHeadingScan, UnknownEntityOrMissingCloseKeepsBookHeading) {
+  const auto path = (std::filesystem::temp_directory_path() / "crosspoint-chapter-heading-scan.xhtml").string();
+  const auto scan = [&](const std::string& markup, chapterHeading::ScannedHeading& out) {
+    {
+      HalFile file;
+      EXPECT_TRUE(file.open(path.c_str(), "wb"));
+      EXPECT_EQ(file.write(markup.data(), markup.size()), markup.size());
+    }
+    HalFile file;
+    EXPECT_TRUE(file.open(path.c_str(), "rb"));
+    return chapterHeading::scanHeading(file, "h1", out);
+  };
+  chapterHeading::ScannedHeading out;
+  EXPECT_FALSE(scan("<h1>Caf&eacute;</h1>", out));  // named entities need the full table (stubbed here)
+  EXPECT_FALSE(scan("<h1 class='a>b'>Never closed", out));
+  EXPECT_FALSE(scan("<h1>  <!-- note --> </h1>", out));
+  ASSERT_TRUE(scan("<h1 title='x>y'><a id=\"n1\"/>Title <!-- it's --> <span id='n2'>Two</span></h1>", out));
+  EXPECT_EQ(out.text, "Title Two");
+  EXPECT_EQ(out.ids, (std::vector<std::string>{"n1", "n2"}));
+  std::filesystem::remove(path);
+}
+
+TEST_F(ChapterHeadingTest, TooLongHeadingKeepsBookStyling) {
+  parse("<h1>" + std::string(141, 'a') + "</h1><p>Body</p>");
+  EXPECT_TRUE(headings().empty());
+}
+
+TEST(ChapterHeadingSpec, SignatureUnchangedWithoutAStyle) {
+  ReaderRenderSpec spec;
+  const uint32_t plain = readerRenderSpecSignature(spec);
+  EXPECT_EQ(plain, 0x2D7716ABU);  // a default spec's signature before chapter heading styles existed
+  spec.chapterHeadingStyleId = 1;
+  EXPECT_NE(readerRenderSpecSignature(spec), plain);
 }

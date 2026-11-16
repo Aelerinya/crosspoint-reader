@@ -1,5 +1,6 @@
 #include "UITheme.h"
 
+#include <Epub/ChapterHeading.h>
 #include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
@@ -15,6 +16,7 @@
 #include "components/CoverGridHomeUi.h"
 #include "components/themes/BaseTheme.h"
 #include "components/themes/ThemeFonts.h"
+#include "components/themes/extra/DeckChapterHeading.h"
 #include "components/themes/extra/DeckTheme.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/lyra/LyraTheme.h"
@@ -84,6 +86,7 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentMetrics = &BaseMetrics::values;
       break;
   }
+  ChapterHeadingStyle::setActive(type == CrossPointSettings::UI_THEME::DECK ? deck::chapterHeadingStyle() : nullptr);
   if (fontRenderer) {
     applyThemeUiFonts(*fontRenderer, type);
     fontRenderer->setChamferCorners(type == CrossPointSettings::UI_THEME::DECK);

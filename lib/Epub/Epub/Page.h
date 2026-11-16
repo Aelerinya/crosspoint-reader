@@ -19,6 +19,7 @@ enum PageElementTag : uint8_t {
   TAG_PageHorizontalRule = 3,
   TAG_PageDropCap = 4,
   TAG_PageBorderBox = 5,
+  TAG_PageChapterHeading = 6,
 };
 
 // represents something that has been added to a page
@@ -119,6 +120,30 @@ class PageBorderBox final : public PageElement {
   PageElementTag getTag() const override { return TAG_PageBorderBox; }
   static std::unique_ptr<PageBorderBox> deserialize(HalFile& file);
   void renderBackground(GfxRenderer& renderer, int xOffset, int yOffset) const;
+};
+
+// A chapter's opening heading drawn by the active theme's ChapterHeadingStyle
+// (Deck) instead of as book text.
+class PageChapterHeading final : public PageElement {
+ public:
+  static constexpr size_t MAX_TEXT_BYTES = 600;
+
+ private:
+  uint16_t width;
+  uint16_t height;
+  std::string kicker;
+  std::string title;
+
+ public:
+  PageChapterHeading(uint16_t width, uint16_t height, std::string kicker, std::string title, int16_t xPos, int16_t yPos)
+      : PageElement(xPos, yPos), width(width), height(height), kicker(std::move(kicker)), title(std::move(title)) {}
+  uint16_t getHeight() const { return height; }
+  const std::string& getKicker() const { return kicker; }
+  const std::string& getTitle() const { return title; }
+  void render(GfxRenderer& renderer, int fontId, int xOffset, int yOffset) override;
+  bool serialize(HalFile& file) override;
+  PageElementTag getTag() const override { return TAG_PageChapterHeading; }
+  static std::unique_ptr<PageChapterHeading> deserialize(HalFile& file);
 };
 
 class Page {

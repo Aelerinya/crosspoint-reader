@@ -24,6 +24,8 @@ struct ReaderRenderSpec {
   bool embeddedStyle = true;
   uint8_t imageRendering = 0;
   bool focusReadingEnabled = false;
+  // ChapterHeadingStyle::id of the theme drawing opening chapter headings (Deck); 0 = none.
+  uint8_t chapterHeadingStyleId = 0;
 };
 
 // Stable signature for clipping anchors. Page-local word ordinals are valid
@@ -49,5 +51,6 @@ inline uint32_t readerRenderSpecSignature(const ReaderRenderSpec& spec) {
   mix(spec.embeddedStyle);
   mix(spec.imageRendering);
   mix(spec.focusReadingEnabled);
+  if (spec.chapterHeadingStyleId != 0) mix(0x100U | spec.chapterHeadingStyleId);  // other layouts keep their signature
   return signature == 0 ? 1 : signature;
 }
